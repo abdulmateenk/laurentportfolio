@@ -256,22 +256,44 @@
     return text;
   }
   form.addEventListener('input', build); form.addEventListener('change', build);
+  var shownAt = Date.now(), sending = false;
+  function payload(){
+    var s = (form.querySelector('input[name="service"]:checked') || {}).value || '';
+    return { service: s, plan: val('#q-plan'), type: val('#q-type'), budget: val('#q-budget'), timeline: val('#q-time'), about: val('#q-about'),
+      modules: s === 'ERP / business portal' ? $$('input[name="mod"]:checked').map(function(x){ return x.value; }) : [],
+      branches: s === 'ERP / business portal' ? val('#q-branches') : '', users: s === 'ERP / business portal' ? val('#q-users') : '',
+      name: val('#q-name'), business: val('#q-biz'), phone: val('#q-phone'), email: val('#q-email'), city: val('#q-city'),
+      website: val('#q-website'), elapsed: Date.now() - shownAt };
+  }
+  function done(ref){
+    $('#qRef').textContent = ref; $('#qDone').hidden = false; sumText.hidden = true; msg.textContent = '';
+    form.classList.add('sent');
+    if (innerWidth < 900) $('.qside').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+  }
   form.addEventListener('submit', function(e){
     e.preventDefault();
+    if (sending) return;
     var ok = true, s = form.querySelector('input[name="service"]:checked');
     $('#f-service').classList.toggle('err', !s); if (!s) ok = false;
     [['#f-name', '#q-name'], ['#f-phone', '#q-phone']].forEach(function(p){ var bad = !val(p[1]); $(p[0]).classList.toggle('err', bad); if (bad) ok = false; });
+    var em = val('#q-email'), badEm = !!em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em); $('#f-email').classList.toggle('err', badEm); if (badEm) ok = false;
     if (!ok) { msg.textContent = 'A few details are missing. They are marked on the form.'; var first = $('.f.err input, .f.err'); if (first && first.focus) first.focus(); return; }
     build();
-    msg.textContent = digits(D().brand.whatsapp) ? 'Your request is ready. Tap "Send on WhatsApp" to send it to us.' : 'Your request is ready. Copy it and send it to ' + D().brand.email + '.';
-    if (innerWidth < 900) $('.qside').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
+    var btn = $('#qSend'), label = btn.innerHTML;
+    sending = true; btn.disabled = true; btn.textContent = 'Sending…'; msg.textContent = '';
+    fetch('/api/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()) })
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if (!r.ok || !j.ok) throw new Error(j.error || 'offline'); return j; }); })
+      .then(function(j){ done(j.ref); })
+      .catch(function(err){
+        var wa = digits(D().brand.whatsapp);
+        msg.textContent = (err && err.message && err.message !== 'offline' && !/fetch|network|load/i.test(err.message) ? err.message + ' ' : 'We couldn\'t send your request just now. ') +
+          (wa ? 'You can send it on WhatsApp instead, using the link below.' : 'Please email it to ' + D().brand.email + '.');
+      })
+      .then(function(){ sending = false; btn.disabled = false; btn.innerHTML = label; });
   });
-  $('#copyBtn').addEventListener('click', function(){
-    var text = build();
-    if (!text) { msg.textContent = 'Choose a service first.'; return; }
-    var sel = function(){ var r = document.createRange(); r.selectNodeContents(sumText); var g = getSelection(); g.removeAllRanges(); g.addRange(r); msg.textContent = 'Selected. Press Ctrl+C (or ⌘C) to copy.'; };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function(){ msg.textContent = 'Copied. Paste it into WhatsApp or an email to us.'; }).catch(sel);
-    else sel();
+  $('#qNew').addEventListener('click', function(){
+    form.reset(); form.classList.remove('sent'); $('#qDone').hidden = true; sumText.hidden = false; shownAt = Date.now();
+    $('#erpOnly').hidden = true; build(); form.querySelector('input[name="service"]').focus();
   });
   $('#year').textContent = new Date().getFullYear();
 

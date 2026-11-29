@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || (process.env.ADMIN_PASSWORD_HASH ? '' : 'laurent-dev-password');
 if (!process.env.ADMIN_PASSWORD) delete process.env.ADMIN_PASSWORD;
-const routes = { '/': ['page', ''], '/terms': ['page', 'view=terms'], '/sitemap.xml': ['sitemap', ''], '/robots.txt': ['robots', ''] };
+const routes = { '/': ['page', ''], '/terms': ['page', 'view=terms'], '/sitemap.xml': ['seo', 'f=sitemap'], '/robots.txt': ['seo', 'f=robots'] };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.json': 'application/json' };
 const PORT = +process.env.PORT || 3000;
 http.createServer((req, res) => {

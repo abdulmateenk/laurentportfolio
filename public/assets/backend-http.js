@@ -85,6 +85,16 @@ window.LAdminBackend = (function(){
         '<p class="hint" style="margin:12px 0 0">Changing it signs out every other browser.</p></form>' +
         '<div class="ad-card"><h4>Sign out</h4><p class="hint" style="margin:0 0 12px">Sign out when you\'re on a shared computer.</p><button type="button" class="ad-btn lt" data-act="logout">Sign out</button></div>';
     },
+    /* ---- Requests inbox: quote requests sent from the website form ---- */
+    requests: function(){
+      setTimeout(function(){ window.LReq && window.LReq.load(); }, 0);
+      return '<h3>Requests</h3><p class="hint">Quote requests customers send from the website. New ones are also emailed to you. Tap a number to call or WhatsApp them.</p>' +
+        '<div class="rq-bar"><div class="rq-tabs" role="tablist">' + ['all', 'new', 'contacted', 'won', 'closed'].map(function(s){ return '<button type="button" data-rqf="' + s + '"' + (s === (window.LReq ? window.LReq.filter : 'all') ? ' aria-pressed="true"' : '') + '>' + s.charAt(0).toUpperCase() + s.slice(1) + ' <span data-rqc="' + s + '"></span></button>'; }).join('') + '</div>' +
+        '<button type="button" class="ad-btn lt" data-rqreload>Refresh</button></div><div id="rqList"><p class="hint">Loading requests…</p></div>';
+    },
+    listRequests: function(){ return api('/api/requests'); },
+    updateRequest: function(id, patch){ return api('/api/requests?id=' + encodeURIComponent(id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) }); },
+    deleteRequest: function(id){ return api('/api/requests?id=' + encodeURIComponent(id), { method: 'DELETE' }); },
     changePassword: function(cur, next){ return api('/api/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current: cur, next: next }) }); }
   };
 })();
@@ -98,3 +108,74 @@ document.addEventListener('submit', async function(e){
   try { await window.LAdminBackend.changePassword(document.getElementById('pw-cur').value, n1); m.className = 'ad-msg ok'; m.textContent = 'Password changed.'; e.target.reset(); }
   catch (err) { m.textContent = err.message; }
 });
+
+/* Requests inbox UI */
+window.LReq = (function(){
+  var B = function(){ return window.LAdminBackend; }, items = [], filter = 'all';
+  var esc = function(t){ return String(t == null ? '' : t).replace(/[&<>"]/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var digits = function(p){ var d = String(p || '').replace(/\D/g, ''); if (d.indexOf('0') === 0) d = '92' + d.slice(1); return d; };
+  function ago(iso){
+    var s = (Date.now() - new Date(iso)) / 1000;
+    if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + ' min ago'; if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+    if (s < 7 * 86400) return Math.floor(s / 86400) + ' d ago'; return new Date(iso).toLocaleDateString();
+  }
+  function counts(){
+    var c = { all: items.length, new: 0, contacted: 0, won: 0, closed: 0 };
+    items.forEach(function(r){ c[r.status] = (c[r.status] || 0) + 1; });
+    document.querySelectorAll('[data-rqc]').forEach(function(el){ var n = c[el.dataset.rqc] || 0; el.textContent = n ? n : ''; });
+    var nav = document.querySelector('.ad-nav button[data-sec="requests"]');
+    if (nav) nav.innerHTML = 'Requests' + (c.new ? ' <b class="rq-badge">' + c.new + '</b>' : '');
+  }
+  function row(r){
+    var wa = digits(r.phone), lines = [];
+    if (r.type) lines.push(['Business type', r.type]);
+    if (r.modules && r.modules.length) lines.push(['Modules', r.modules.join(', ')]);
+    if (r.branches) lines.push(['Branches', r.branches]); if (r.users) lines.push(['Users', r.users]);
+    if (r.budget) lines.push(['Budget', r.budget]); if (r.timeline) lines.push(['Timeline', r.timeline]);
+    if (r.city) lines.push(['City', r.city]);
+    return '<article class="rq st-' + esc(r.status) + '" data-id="' + esc(r.id) + '">' +
+      '<header><div><h4>' + esc(r.name) + (r.business ? ' <span>· ' + esc(r.business) + '</span>' : '') + '</h4>' +
+      '<p class="rq-meta"><span class="rq-svc">' + esc(r.service) + (r.plan ? ' · ' + esc(r.plan) : '') + '</span> · ' + esc(ago(r.at)) + ' · <span class="rq-ref">' + esc(r.ref) + '</span></p></div>' +
+      '<select data-rqstatus aria-label="Status">' + ['new', 'contacted', 'won', 'closed'].map(function(s){ return '<option value="' + s + '"' + (s === r.status ? ' selected' : '') + '>' + s.charAt(0).toUpperCase() + s.slice(1) + '</option>'; }).join('') + '</select></header>' +
+      '<div class="rq-acts"><a class="ad-btn lt" href="tel:' + esc(r.phone.replace(/[^\d+]/g, '')) + '">Call ' + esc(r.phone) + '</a>' +
+      (wa ? '<a class="ad-btn wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent('Hi ' + r.name + ', thanks for your request (' + r.ref + ') on our website. ') + '">WhatsApp</a>' : '') +
+      (r.email ? '<a class="ad-btn lt" href="mailto:' + esc(r.email) + '?subject=' + encodeURIComponent('Your quote request ' + r.ref) + '">Email</a>' : '') + '</div>' +
+      (lines.length ? '<dl>' + lines.map(function(l){ return '<dt>' + esc(l[0]) + '</dt><dd>' + esc(l[1]) + '</dd>'; }).join('') + '</dl>' : '') +
+      (r.about ? '<p class="rq-about">' + esc(r.about) + '</p>' : '') +
+      '<div class="rq-foot"><label>Your note<textarea data-rqnote rows="2" placeholder="e.g. Called on Monday, sending proposal">' + esc(r.note) + '</textarea></label>' +
+      '<button type="button" class="rq-del" data-rqdel>Delete</button></div></article>';
+  }
+  function render(){
+    var el = document.getElementById('rqList'); if (!el) return;
+    counts();
+    var list = items.filter(function(r){ return filter === 'all' || r.status === filter; });
+    el.innerHTML = list.length ? list.map(row).join('') : '<div class="ad-card"><p class="hint" style="margin:0">' + (items.length ? 'Nothing here.' : 'No requests yet. When a customer sends the quote form on your website, it shows up here.') + '</p></div>';
+  }
+  function load(){
+    var el = document.getElementById('rqList');
+    return B().listRequests().then(function(j){ items = j.requests || []; render(); })
+      .catch(function(e){ if (el) el.innerHTML = '<p class="ad-msg err">Could not load requests: ' + esc(e.message) + '</p>'; });
+  }
+  function find(el){ var a = el.closest('.rq'); return a && items.find(function(r){ return r.id === a.dataset.id; }); }
+  document.addEventListener('click', function(e){
+    var t = e.target.closest('[data-rqf],[data-rqreload],[data-rqdel]'); if (!t) return;
+    if (t.dataset.rqf) { filter = t.dataset.rqf; document.querySelectorAll('[data-rqf]').forEach(function(b){ b.setAttribute('aria-pressed', String(b === t)); }); render(); return; }
+    if (t.hasAttribute('data-rqreload')) { load(); return; }
+    var r = find(t); if (!r) return;
+    if (!confirm('Delete the request from ' + r.name + '? This can\'t be undone.')) return;
+    B().deleteRequest(r.id).then(function(){ items = items.filter(function(x){ return x !== r; }); render(); }).catch(function(err){ alert(err.message); });
+  });
+  document.addEventListener('change', function(e){
+    if (!e.target.hasAttribute('data-rqstatus')) return;
+    var r = find(e.target); if (!r) return; var prev = r.status; r.status = e.target.value;
+    B().updateRequest(r.id, { status: r.status }).then(render).catch(function(err){ r.status = prev; render(); alert(err.message); });
+  });
+  document.addEventListener('focusout', function(e){
+    if (!e.target.hasAttribute || !e.target.hasAttribute('data-rqnote')) return;
+    var r = find(e.target); if (!r || r.note === e.target.value) return; r.note = e.target.value;
+    B().updateRequest(r.id, { note: r.note }).catch(function(err){ alert('Note not saved: ' + err.message); });
+  });
+  /* keep the New count fresh while the Manage page is open */
+  setInterval(function(){ if (document.getElementById('rqList') && !document.hidden && !document.activeElement.matches('textarea,select')) load(); }, 60000);
+  return { load: load, get filter(){ return filter; } };
+})();

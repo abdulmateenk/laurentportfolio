@@ -3,7 +3,7 @@
   var $ = function(s, r){ return (r || document).querySelector(s); }, $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var clone = function(o){ return JSON.parse(JSON.stringify(o)); };
   var PUBLISHED = clone(B.data()), PAGE = B.mode === 'page';
-  var draft = clone(PUBLISHED), section = 'general', editor = false, needLogin = false, canUpload = false, ready = false;
+  var draft = clone(PUBLISHED), section = B.requests ? 'requests' : 'general', editor = false, needLogin = false, canUpload = false, ready = false;
   var root = $('#admin'), KEY = 'laurent-draft';
 
   var store = {
@@ -156,6 +156,7 @@
         '</div></div>';
     },
     security: function(){ return B.security ? B.security() : ''; },
+    requests: function(){ return B.requests ? B.requests() : ''; },
     backup: function(){
       return '<h3>Backup</h3><p class="hint">Copy everything editable on the site, or restore a copy you saved earlier.</p>' +
         '<div class="ad-card"><h4>Current content</h4><div class="ad-f full"><textarea id="bk-out" rows="8" readonly>' + esc(JSON.stringify(draft, null, 2)) + '</textarea></div><p><button type="button" class="ad-btn lt" id="bk-copy">Copy backup</button></p></div>' +
@@ -200,7 +201,7 @@
       '<div class="ad-main" id="adMain"><div class="wrapx" id="adView"></div></div></div>';
     view();
   }
-  function sections(){ return SECTIONS.concat(B.security ? [['security', 'Password & security']] : []); }
+  function sections(){ return (B.requests ? [['requests', 'Requests']] : []).concat(SECTIONS, B.security ? [['security', 'Password & security']] : []); }
   root.addEventListener('submit', async function(e){
     if (e.target.id !== 'adLogin') return;
     e.preventDefault();
